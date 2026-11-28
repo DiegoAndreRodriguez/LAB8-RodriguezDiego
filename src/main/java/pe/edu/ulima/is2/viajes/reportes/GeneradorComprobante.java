@@ -33,8 +33,8 @@ public class GeneradorComprobante {
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
+        texto += cabecera();
         if (tipo.equals(BOLETA)) {
-            texto += cabecera();
             texto += "BOLETA DE VENTA ELECTRONICA B001-" + String.format("%06d", correlativoBoleta) + "\n";
             correlativoBoleta++;
             texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
@@ -47,7 +47,6 @@ public class GeneradorComprobante {
             if (detalle) {
                 texto += detallePaquete(reserva);
             }
-            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         } else if (tipo.equals(FACTURA)) {
             if (ruc == null || ruc.length() != LONGITUD_RUC || !(ruc.startsWith("10") || ruc.startsWith("20"))) {
                 throw new IllegalArgumentException("RUC invalido");
@@ -55,7 +54,6 @@ public class GeneradorComprobante {
             if (razonSocial == null || razonSocial.trim().isEmpty()) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
-            texto += cabecera();
             texto += "FACTURA ELECTRONICA F001-" + String.format("%06d", correlativoFactura) + "\n";
             correlativoFactura++;
             texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
@@ -69,10 +67,10 @@ public class GeneradorComprobante {
                 texto += detallePaquete(reserva);
             }
             texto += desgloseIgv(reserva, total);
-            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         } else {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
+        texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         texto += LINEA_DOBLE;
         texto += mensajeDeDespedida(reserva.getCliente().getCategoria());
         return texto;
