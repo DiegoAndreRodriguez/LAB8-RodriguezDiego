@@ -39,7 +39,7 @@ public class GeneradorComprobante {
             correlativoBoleta++;
             texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
             texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
-            if (total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE) {
+            if (debeIdentificarAlCliente(total)) {
                 texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
                         + reserva.getCliente().getNumeroDocumento() + "\n";
             }
@@ -48,10 +48,10 @@ public class GeneradorComprobante {
                 texto += detallePaquete(reserva);
             }
         } else if (tipo.equals(FACTURA)) {
-            if (ruc == null || ruc.length() != LONGITUD_RUC || !(ruc.startsWith("10") || ruc.startsWith("20"))) {
+            if (!esRucValido(ruc)) {
                 throw new IllegalArgumentException("RUC invalido");
             }
-            if (razonSocial == null || razonSocial.trim().isEmpty()) {
+            if (estaEnBlanco(razonSocial)) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
             texto += "FACTURA ELECTRONICA F001-" + String.format("%06d", correlativoFactura) + "\n";
@@ -59,7 +59,7 @@ public class GeneradorComprobante {
             texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
             texto += "Senor(es): " + razonSocial.trim() + "\n";
             texto += "RUC: " + ruc + "\n";
-            if (direccion != null && !direccion.trim().isEmpty()) {
+            if (!estaEnBlanco(direccion)) {
                 texto += "Direccion: " + direccion.trim() + "\n";
             }
             texto += LINEA_SIMPLE;
@@ -74,6 +74,19 @@ public class GeneradorComprobante {
         texto += LINEA_DOBLE;
         texto += mensajeDeDespedida(reserva.getCliente().getCategoria());
         return texto;
+    }
+
+    /** RUC de 11 dígitos que empieza en 10 (persona natural) o 20 (persona jurídica). */
+    private static boolean esRucValido(String ruc) {
+        return ruc != null && ruc.length() == LONGITUD_RUC && (ruc.startsWith("10") || ruc.startsWith("20"));
+    }
+
+    private static boolean estaEnBlanco(String valor) {
+        return valor == null || valor.trim().isEmpty();
+    }
+
+    private static boolean debeIdentificarAlCliente(double total) {
+        return total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE;
     }
 
     private String cabecera() {
