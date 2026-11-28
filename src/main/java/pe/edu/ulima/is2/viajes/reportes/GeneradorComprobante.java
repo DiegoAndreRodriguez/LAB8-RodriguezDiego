@@ -7,7 +7,6 @@ import pe.edu.ulima.is2.viajes.modelo.Reserva;
 import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
 import java.time.LocalDate;
-import java.util.Locale;
 
 /**
  * Genera el texto del comprobante de pago (boleta o factura) de una reserva.
@@ -37,7 +36,7 @@ public class GeneradorComprobante {
         if (tipo.equals(BOLETA)) {
             texto += "BOLETA DE VENTA ELECTRONICA B001-" + String.format("%06d", correlativoBoleta) + "\n";
             correlativoBoleta++;
-            texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
+            texto += "Fecha de emision: " + Formato.fecha(fecha) + "\n";
             texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
             if (debeIdentificarAlCliente(total)) {
                 texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
@@ -56,7 +55,7 @@ public class GeneradorComprobante {
             }
             texto += "FACTURA ELECTRONICA F001-" + String.format("%06d", correlativoFactura) + "\n";
             correlativoFactura++;
-            texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
+            texto += "Fecha de emision: " + Formato.fecha(fecha) + "\n";
             texto += "Senor(es): " + razonSocial.trim() + "\n";
             texto += "RUC: " + ruc + "\n";
             if (!estaEnBlanco(direccion)) {
@@ -70,7 +69,7 @@ public class GeneradorComprobante {
         } else {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
-        texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
+        texto += "TOTAL: S/ " + Formato.monto(total) + "\n";
         texto += LINEA_DOBLE;
         texto += mensajeDeDespedida(reserva.getCliente().getCategoria());
         return texto;
@@ -99,9 +98,9 @@ public class GeneradorComprobante {
     private String detallePaquete(Reserva reserva) {
         PaqueteTuristico paquete = reserva.getPaquete();
         String detalle = "Paquete: " + paquete.getCodigo() + " - " + paquete.getDestino() + "\n"
-                + "Salida: " + formatearFecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias() + " dias)\n"
+                + "Salida: " + Formato.fecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias() + " dias)\n"
                 + "Pasajeros: " + reserva.getPasajeros() + " x S/ "
-                + formatearMonto(paquete.getPrecioPorPersona().doubleValue()) + "\n";
+                + Formato.monto(paquete.getPrecioPorPersona().doubleValue()) + "\n";
         if (reserva.isSeguroCancelacion()) {
             detalle += "Incluye seguro de cancelacion\n";
         }
@@ -111,13 +110,13 @@ public class GeneradorComprobante {
     /** Los paquetes internacionales son exportación de servicios y no pagan IGV. */
     private String desgloseIgv(Reserva reserva, double total) {
         if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-            return "OP. EXONERADA: S/ " + formatearMonto(total) + "\n"
-                    + "IGV (18%): S/ " + formatearMonto(0.0) + "\n";
+            return "OP. EXONERADA: S/ " + Formato.monto(total) + "\n"
+                    + "IGV (18%): S/ " + Formato.monto(0.0) + "\n";
         }
         double baseImponible = total / FACTOR_IGV;
         double igv = total - baseImponible;
-        return "OP. GRAVADA: S/ " + formatearMonto(baseImponible) + "\n"
-                + "IGV (18%): S/ " + formatearMonto(igv) + "\n";
+        return "OP. GRAVADA: S/ " + Formato.monto(baseImponible) + "\n"
+                + "IGV (18%): S/ " + Formato.monto(igv) + "\n";
     }
 
     private String mensajeDeDespedida(CategoriaCliente categoria) {
@@ -127,14 +126,5 @@ public class GeneradorComprobante {
             return "Gracias por viajar nuevamente con nosotros\n";
         }
         return "Gracias por su preferencia\n";
-    }
-
-    private static String formatearFecha(LocalDate fecha) {
-        return (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
-                + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear();
-    }
-
-    private static String formatearMonto(double monto) {
-        return String.format(Locale.US, "%.2f", monto);
     }
 }

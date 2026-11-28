@@ -5,7 +5,6 @@ import pe.edu.ulima.is2.viajes.modelo.Reserva;
 import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -22,7 +21,7 @@ public class ReporteVentas {
     private static final String LINEA_SIMPLE = "----------------------------------------\n";
 
     public String generar(List<Reserva> reservas, int mes, int anio) {
-        String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
+        String reporte = "REPORTE DE VENTAS " + Formato.dosDigitos(mes) + "/" + anio + "\n";
         reporte += LINEA_SIMPLE;
 
         ResumenVentas nacional = resumirVentas(reservas, mes, anio, TipoDestino.NACIONAL);
@@ -33,8 +32,7 @@ public class ReporteVentas {
                 internacional.total());
         reporte += lineaResumen("TOTAL:         ", nacional.reservas() + internacional.reservas(),
                 nacional.pasajeros() + internacional.pasajeros(), totalVendido);
-        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f",
-                calcularComision(totalVendido)) + "\n";
+        reporte += "Comision vendedores: S/ " + Formato.monto(calcularComision(totalVendido)) + "\n";
         reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
         return reporte;
     }
@@ -59,7 +57,7 @@ public class ReporteVentas {
 
     private static String lineaResumen(String etiqueta, int reservas, int pasajeros, double total) {
         return etiqueta + reservas + " reservas, " + pasajeros + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", total) + "\n";
+                + Formato.monto(total) + "\n";
     }
 
     /** Solo cuentan las reservas confirmadas en el mes y año del reporte. */
