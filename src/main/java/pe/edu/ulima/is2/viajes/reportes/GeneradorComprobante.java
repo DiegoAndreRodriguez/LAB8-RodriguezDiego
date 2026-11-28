@@ -2,6 +2,7 @@ package pe.edu.ulima.is2.viajes.reportes;
 
 import pe.edu.ulima.is2.viajes.modelo.CategoriaCliente;
 import pe.edu.ulima.is2.viajes.modelo.EstadoReserva;
+import pe.edu.ulima.is2.viajes.modelo.PaqueteTuristico;
 import pe.edu.ulima.is2.viajes.modelo.Reserva;
 import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
@@ -33,56 +34,31 @@ public class GeneradorComprobante {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
         if (tipo.equals(BOLETA)) {
-            // cabecera
-            texto += LINEA_DOBLE;
-            texto += "       AGENCIA DE VIAJES ULIMA TOURS\n";
-            texto += "            RUC 20123456789\n";
-            texto += LINEA_DOBLE;
+            texto += cabecera();
             texto += "BOLETA DE VENTA ELECTRONICA B001-" + String.format("%06d", correlativoBoleta) + "\n";
             correlativoBoleta++;
-            texto += "Fecha de emision: " + (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
-                    + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear() + "\n";
+            texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
             texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
-            // si el monto supera 700 se debe mostrar el documento del cliente
             if (total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE) {
                 texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
                         + reserva.getCliente().getNumeroDocumento() + "\n";
             }
             texto += LINEA_SIMPLE;
             if (detalle) {
-                // detalle del paquete
-                texto += "Paquete: " + reserva.getPaquete().getCodigo() + " - " + reserva.getPaquete().getDestino() + "\n";
-                texto += "Salida: " + (reserva.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
-                        + reserva.getPaquete().getFechaSalida().getDayOfMonth() + "/"
-                        + (reserva.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
-                        + reserva.getPaquete().getFechaSalida().getMonthValue() + "/"
-                        + reserva.getPaquete().getFechaSalida().getYear() + " (" + reserva.getPaquete().getDuracionDias()
-                        + " dias)\n";
-                texto += "Pasajeros: " + reserva.getPasajeros() + " x S/ "
-                        + String.format(Locale.US, "%.2f", reserva.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
-                if (reserva.isSeguroCancelacion()) {
-                    texto += "Incluye seguro de cancelacion\n";
-                }
-                texto += LINEA_SIMPLE;
+                texto += detallePaquete(reserva);
             }
-            texto += "TOTAL: S/ " + String.format(Locale.US, "%.2f", total) + "\n";
+            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         } else if (tipo.equals(FACTURA)) {
-            // validar ruc
             if (ruc == null || ruc.length() != LONGITUD_RUC || !(ruc.startsWith("10") || ruc.startsWith("20"))) {
                 throw new IllegalArgumentException("RUC invalido");
             }
             if (razonSocial == null || razonSocial.trim().isEmpty()) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
-            // cabecera
-            texto += LINEA_DOBLE;
-            texto += "       AGENCIA DE VIAJES ULIMA TOURS\n";
-            texto += "            RUC 20123456789\n";
-            texto += LINEA_DOBLE;
+            texto += cabecera();
             texto += "FACTURA ELECTRONICA F001-" + String.format("%06d", correlativoFactura) + "\n";
             correlativoFactura++;
-            texto += "Fecha de emision: " + (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
-                    + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear() + "\n";
+            texto += "Fecha de emision: " + formatearFecha(fecha) + "\n";
             texto += "Senor(es): " + razonSocial.trim() + "\n";
             texto += "RUC: " + ruc + "\n";
             if (direccion != null && !direccion.trim().isEmpty()) {
@@ -90,44 +66,64 @@ public class GeneradorComprobante {
             }
             texto += LINEA_SIMPLE;
             if (detalle) {
-                // detalle del paquete
-                texto += "Paquete: " + reserva.getPaquete().getCodigo() + " - " + reserva.getPaquete().getDestino() + "\n";
-                texto += "Salida: " + (reserva.getPaquete().getFechaSalida().getDayOfMonth() < 10 ? "0" : "")
-                        + reserva.getPaquete().getFechaSalida().getDayOfMonth() + "/"
-                        + (reserva.getPaquete().getFechaSalida().getMonthValue() < 10 ? "0" : "")
-                        + reserva.getPaquete().getFechaSalida().getMonthValue() + "/"
-                        + reserva.getPaquete().getFechaSalida().getYear() + " (" + reserva.getPaquete().getDuracionDias()
-                        + " dias)\n";
-                texto += "Pasajeros: " + reserva.getPasajeros() + " x S/ "
-                        + String.format(Locale.US, "%.2f", reserva.getPaquete().getPrecioPorPersona().doubleValue()) + "\n";
-                if (reserva.isSeguroCancelacion()) {
-                    texto += "Incluye seguro de cancelacion\n";
-                }
-                texto += LINEA_SIMPLE;
+                texto += detallePaquete(reserva);
             }
-            // los paquetes internacionales son exportacion de servicios y no pagan IGV
-            if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                texto += "OP. EXONERADA: S/ " + String.format(Locale.US, "%.2f", total) + "\n";
-                texto += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", 0.0) + "\n";
-            } else {
-                double baseImponible = total / FACTOR_IGV;
-                double igv = total - baseImponible;
-                texto += "OP. GRAVADA: S/ " + String.format(Locale.US, "%.2f", baseImponible) + "\n";
-                texto += "IGV (18%): S/ " + String.format(Locale.US, "%.2f", igv) + "\n";
-            }
-            texto += "TOTAL: S/ " + String.format(Locale.US, "%.2f", total) + "\n";
+            texto += desgloseIgv(reserva, total);
+            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         } else {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
-        // pie
         texto += LINEA_DOBLE;
-        if (reserva.getCliente().getCategoria() == CategoriaCliente.VIP) {
-            texto += "Gracias por ser cliente VIP!\n";
-        } else if (reserva.getCliente().getCategoria() == CategoriaCliente.FRECUENTE) {
-            texto += "Gracias por viajar nuevamente con nosotros\n";
-        } else {
-            texto += "Gracias por su preferencia\n";
-        }
+        texto += mensajeDeDespedida(reserva.getCliente().getCategoria());
         return texto;
+    }
+
+    private String cabecera() {
+        return LINEA_DOBLE
+                + "       AGENCIA DE VIAJES ULIMA TOURS\n"
+                + "            RUC 20123456789\n"
+                + LINEA_DOBLE;
+    }
+
+    private String detallePaquete(Reserva reserva) {
+        PaqueteTuristico paquete = reserva.getPaquete();
+        String detalle = "Paquete: " + paquete.getCodigo() + " - " + paquete.getDestino() + "\n"
+                + "Salida: " + formatearFecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias() + " dias)\n"
+                + "Pasajeros: " + reserva.getPasajeros() + " x S/ "
+                + formatearMonto(paquete.getPrecioPorPersona().doubleValue()) + "\n";
+        if (reserva.isSeguroCancelacion()) {
+            detalle += "Incluye seguro de cancelacion\n";
+        }
+        return detalle + LINEA_SIMPLE;
+    }
+
+    /** Los paquetes internacionales son exportación de servicios y no pagan IGV. */
+    private String desgloseIgv(Reserva reserva, double total) {
+        if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
+            return "OP. EXONERADA: S/ " + formatearMonto(total) + "\n"
+                    + "IGV (18%): S/ " + formatearMonto(0.0) + "\n";
+        }
+        double baseImponible = total / FACTOR_IGV;
+        double igv = total - baseImponible;
+        return "OP. GRAVADA: S/ " + formatearMonto(baseImponible) + "\n"
+                + "IGV (18%): S/ " + formatearMonto(igv) + "\n";
+    }
+
+    private String mensajeDeDespedida(CategoriaCliente categoria) {
+        if (categoria == CategoriaCliente.VIP) {
+            return "Gracias por ser cliente VIP!\n";
+        } else if (categoria == CategoriaCliente.FRECUENTE) {
+            return "Gracias por viajar nuevamente con nosotros\n";
+        }
+        return "Gracias por su preferencia\n";
+    }
+
+    private static String formatearFecha(LocalDate fecha) {
+        return (fecha.getDayOfMonth() < 10 ? "0" : "") + fecha.getDayOfMonth() + "/"
+                + (fecha.getMonthValue() < 10 ? "0" : "") + fecha.getMonthValue() + "/" + fecha.getYear();
+    }
+
+    private static String formatearMonto(double monto) {
+        return String.format(Locale.US, "%.2f", monto);
     }
 }

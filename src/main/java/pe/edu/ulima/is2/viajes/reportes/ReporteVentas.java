@@ -61,18 +61,24 @@ public class ReporteVentas {
         reporte += "TOTAL:         " + (reservasNacionales + reservasInternacionales) + " reservas, " + (pasajerosNacionales + pasajerosInternacionales) + " pasajeros, S/ "
                 + String.format(Locale.US, "%.2f", totalNacional + totalInternacional) + "\n";
 
-        // comision para los vendedores segun el total vendido
-        double comision;
-        if (totalNacional + totalInternacional > TRAMO_COMISION_ALTA) {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_ALTA;
-        } else if (totalNacional + totalInternacional > TRAMO_COMISION_MEDIA) {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_MEDIA;
-        } else {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_BASE;
-        }
-        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
+        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f",
+                calcularComision(totalNacional + totalInternacional)) + "\n";
+        reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
+        return reporte;
+    }
 
-        // destino mas vendido (por pasajeros)
+    /** Comisión para los vendedores según el total vendido en el mes. */
+    private double calcularComision(double totalVendido) {
+        if (totalVendido > TRAMO_COMISION_ALTA) {
+            return totalVendido * TASA_COMISION_ALTA;
+        } else if (totalVendido > TRAMO_COMISION_MEDIA) {
+            return totalVendido * TASA_COMISION_MEDIA;
+        }
+        return totalVendido * TASA_COMISION_BASE;
+    }
+
+    /** Destino con más pasajeros; ante un empate gana el primero en orden alfabético. */
+    private String destinoMasVendido(List<Reserva> reservas, int mes, int anio) {
         Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
         for (Reserva reserva : reservas) {
             if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
@@ -93,7 +99,6 @@ public class ReporteVentas {
                 destinoMasVendido = destino;
             }
         }
-        reporte += "Destino mas vendido: " + destinoMasVendido + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "") + "\n";
-        return reporte;
+        return destinoMasVendido + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "");
     }
 }
