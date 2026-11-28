@@ -14,79 +14,79 @@ import java.util.TreeMap;
  */
 public class ReporteVentas {
 
-    public String generar(List<Reserva> lista, int mes, int anio) {
-        String rep = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
-        rep += "----------------------------------------\n";
+    public String generar(List<Reserva> reservas, int mes, int anio) {
+        String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
+        reporte += "----------------------------------------\n";
 
         // ventas nacionales
-        double tn = 0;
-        int cn = 0;
-        int pn = 0;
-        for (Reserva x : lista) {
-            if (x.getEstado() == EstadoReserva.CONFIRMADA && x.getFechaReserva().getMonthValue() == mes
-                    && x.getFechaReserva().getYear() == anio) {
-                if (x.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
-                    tn = tn + x.getMontoTotal().doubleValue();
-                    cn++;
-                    pn = pn + x.getPasajeros();
+        double totalNacional = 0;
+        int reservasNacionales = 0;
+        int pasajerosNacionales = 0;
+        for (Reserva reserva : reservas) {
+            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
+                    && reserva.getFechaReserva().getYear() == anio) {
+                if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
+                    totalNacional = totalNacional + reserva.getMontoTotal().doubleValue();
+                    reservasNacionales++;
+                    pasajerosNacionales = pasajerosNacionales + reserva.getPasajeros();
                 }
             }
         }
-        rep += "Nacional:      " + cn + " reservas, " + pn + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", tn) + "\n";
+        reporte += "Nacional:      " + reservasNacionales + " reservas, " + pasajerosNacionales + " pasajeros, S/ "
+                + String.format(Locale.US, "%.2f", totalNacional) + "\n";
 
         // ventas internacionales
-        double ti = 0;
-        int ci = 0;
-        int pi = 0;
-        for (Reserva x : lista) {
-            if (x.getEstado() == EstadoReserva.CONFIRMADA && x.getFechaReserva().getMonthValue() == mes
-                    && x.getFechaReserva().getYear() == anio) {
-                if (x.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                    ti = ti + x.getMontoTotal().doubleValue();
-                    ci++;
-                    pi = pi + x.getPasajeros();
+        double totalInternacional = 0;
+        int reservasInternacionales = 0;
+        int pasajerosInternacionales = 0;
+        for (Reserva reserva : reservas) {
+            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
+                    && reserva.getFechaReserva().getYear() == anio) {
+                if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
+                    totalInternacional = totalInternacional + reserva.getMontoTotal().doubleValue();
+                    reservasInternacionales++;
+                    pasajerosInternacionales = pasajerosInternacionales + reserva.getPasajeros();
                 }
             }
         }
-        rep += "Internacional: " + ci + " reservas, " + pi + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", ti) + "\n";
-        rep += "TOTAL:         " + (cn + ci) + " reservas, " + (pn + pi) + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", tn + ti) + "\n";
+        reporte += "Internacional: " + reservasInternacionales + " reservas, " + pasajerosInternacionales + " pasajeros, S/ "
+                + String.format(Locale.US, "%.2f", totalInternacional) + "\n";
+        reporte += "TOTAL:         " + (reservasNacionales + reservasInternacionales) + " reservas, " + (pasajerosNacionales + pasajerosInternacionales) + " pasajeros, S/ "
+                + String.format(Locale.US, "%.2f", totalNacional + totalInternacional) + "\n";
 
         // comision para los vendedores segun el total vendido
-        double com;
-        if (tn + ti > 50000) {
-            com = (tn + ti) * 0.05;
-        } else if (tn + ti > 20000) {
-            com = (tn + ti) * 0.03;
+        double comision;
+        if (totalNacional + totalInternacional > 50000) {
+            comision = (totalNacional + totalInternacional) * 0.05;
+        } else if (totalNacional + totalInternacional > 20000) {
+            comision = (totalNacional + totalInternacional) * 0.03;
         } else {
-            com = (tn + ti) * 0.01;
+            comision = (totalNacional + totalInternacional) * 0.01;
         }
-        rep += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", com) + "\n";
+        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
 
         // destino mas vendido (por pasajeros)
-        Map<String, Integer> m = new TreeMap<>();
-        for (Reserva x : lista) {
-            if (x.getEstado() == EstadoReserva.CONFIRMADA && x.getFechaReserva().getMonthValue() == mes
-                    && x.getFechaReserva().getYear() == anio) {
-                String d = x.getPaquete().getDestino();
-                if (m.containsKey(d)) {
-                    m.put(d, m.get(d) + x.getPasajeros());
+        Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
+        for (Reserva reserva : reservas) {
+            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
+                    && reserva.getFechaReserva().getYear() == anio) {
+                String destino = reserva.getPaquete().getDestino();
+                if (pasajerosPorDestino.containsKey(destino)) {
+                    pasajerosPorDestino.put(destino, pasajerosPorDestino.get(destino) + reserva.getPasajeros());
                 } else {
-                    m.put(d, x.getPasajeros());
+                    pasajerosPorDestino.put(destino, reserva.getPasajeros());
                 }
             }
         }
-        String top = "-";
-        int max = 0;
-        for (String k : m.keySet()) {
-            if (m.get(k) > max) {
-                max = m.get(k);
-                top = k;
+        String destinoMasVendido = "-";
+        int maxPasajeros = 0;
+        for (String destino : pasajerosPorDestino.keySet()) {
+            if (pasajerosPorDestino.get(destino) > maxPasajeros) {
+                maxPasajeros = pasajerosPorDestino.get(destino);
+                destinoMasVendido = destino;
             }
         }
-        rep += "Destino mas vendido: " + top + (max > 0 ? " (" + max + " pasajeros)" : "") + "\n";
-        return rep;
+        reporte += "Destino mas vendido: " + destinoMasVendido + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "") + "\n";
+        return reporte;
     }
 }
