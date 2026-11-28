@@ -14,9 +14,16 @@ import java.util.TreeMap;
  */
 public class ReporteVentas {
 
+    static final double TRAMO_COMISION_ALTA = 50000;
+    static final double TRAMO_COMISION_MEDIA = 20000;
+    static final double TASA_COMISION_ALTA = 0.05;
+    static final double TASA_COMISION_MEDIA = 0.03;
+    static final double TASA_COMISION_BASE = 0.01;
+    private static final String LINEA_SIMPLE = "----------------------------------------\n";
+
     public String generar(List<Reserva> reservas, int mes, int anio) {
         String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
-        reporte += "----------------------------------------\n";
+        reporte += LINEA_SIMPLE;
 
         // ventas nacionales
         double totalNacional = 0;
@@ -56,12 +63,12 @@ public class ReporteVentas {
 
         // comision para los vendedores segun el total vendido
         double comision;
-        if (totalNacional + totalInternacional > 50000) {
-            comision = (totalNacional + totalInternacional) * 0.05;
-        } else if (totalNacional + totalInternacional > 20000) {
-            comision = (totalNacional + totalInternacional) * 0.03;
+        if (totalNacional + totalInternacional > TRAMO_COMISION_ALTA) {
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_ALTA;
+        } else if (totalNacional + totalInternacional > TRAMO_COMISION_MEDIA) {
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_MEDIA;
         } else {
-            comision = (totalNacional + totalInternacional) * 0.01;
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_BASE;
         }
         reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
 
