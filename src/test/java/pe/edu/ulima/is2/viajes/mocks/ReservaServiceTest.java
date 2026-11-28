@@ -30,6 +30,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
@@ -312,6 +315,52 @@ class ReservaServiceTest {
         assertEquals(new BigDecimal("2813.00"), reembolso);
         assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
         assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    // ================================================ D5: refuerzos contra mutantes sobrevivientes
+    // PIT mostró que se podían borrar paqueteRepository.guardar(...) y notificador.enviar...(...) sin que
+    // ninguna prueba fallara. Sin usar verify, se programa con doAnswer una respuesta que deja registro
+    // (estado observable) de lo que recibió cada colaborador.
+
+    @Test
+    @DisplayName("MK15 - D5 · RN7: se persiste el paquete con los cupos ya descontados y se notifica la reserva")
+    void reservaPersistePaqueteYNotifica() {
+        List<Integer> cuposGuardados = new ArrayList<>();
+        List<Reserva> confirmaciones = new ArrayList<>();
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        when(calculadoraPrecio.calcular(any(), eq(2), any(), eq(false))).thenReturn(new BigDecimal("2813.00"));
+        when(pasarelaPago.cobrar(anyString(), any())).thenReturn(ResultadoPago.aprobado("AUT123"));
+        when(reservaRepository.guardar(any(Reserva.class))).thenAnswer(inv -> inv.getArgument(0));
+        doAnswer(inv -> cuposGuardados.add(inv.<PaqueteTuristico>getArgument(0).getCuposDisponibles()))
+                .when(paqueteRepository).guardar(any());
+        doAnswer(inv -> confirmaciones.add(inv.getArgument(0))).when(notificador).enviarConfirmacion(any());
+
+        Reserva reserva = service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 2, false, TARJETA);
+
+        assertEquals(List.of(8), cuposGuardados);
+        assertEquals(List.of(reserva), confirmaciones);
+    }
+
+    @Test
+    @DisplayName("MK16 - D5 · RN13: se persiste el paquete con los cupos liberados y se notifica el reembolso")
+    void cancelacionPersistePaqueteYNotifica() {
+        List<Integer> cuposGuardados = new ArrayList<>();
+        List<BigDecimal> reembolsosNotificados = new ArrayList<>();
+        Reserva reserva = reservaConfirmada(new BigDecimal("2813.00"));
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(any(), any())).thenReturn(50);
+        when(pasarelaPago.reembolsar(eq("AUT123"), any())).thenReturn(ResultadoPago.aprobado("R-AUT123"));
+        doAnswer(inv -> cuposGuardados.add(inv.<PaqueteTuristico>getArgument(0).getCuposDisponibles()))
+                .when(paqueteRepository).guardar(any());
+        doAnswer(inv -> reembolsosNotificados.add(inv.getArgument(1)))
+                .when(notificador).enviarCancelacion(any(), any());
+
+        BigDecimal reembolso = service.cancelar(5L);
+
+        assertEquals(new BigDecimal("1406.50"), reembolso);
+        assertEquals(List.of(10), cuposGuardados);
+        assertEquals(List.of(new BigDecimal("1406.50")), reembolsosNotificados);
     }
 
     // =========================================================================== utilitarios
