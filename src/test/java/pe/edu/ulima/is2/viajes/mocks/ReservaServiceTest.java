@@ -2,6 +2,7 @@ package pe.edu.ulima.is2.viajes.mocks;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -20,7 +21,9 @@ import pe.edu.ulima.is2.viajes.repositorio.ClienteRepository;
 import pe.edu.ulima.is2.viajes.repositorio.PaqueteRepository;
 import pe.edu.ulima.is2.viajes.repositorio.ReservaRepository;
 import pe.edu.ulima.is2.viajes.servicio.CalculadoraPrecio;
+import pe.edu.ulima.is2.viajes.servicio.PagoRechazadoException;
 import pe.edu.ulima.is2.viajes.servicio.PoliticaCancelacion;
+import pe.edu.ulima.is2.viajes.servicio.ReservaException;
 import pe.edu.ulima.is2.viajes.servicio.ReservaService;
 
 import java.math.BigDecimal;
@@ -30,7 +33,13 @@ import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -44,6 +53,7 @@ import static org.mockito.Mockito.when;
 class ReservaServiceTest {
 
     private static final LocalDate HOY = LocalDate.of(2026, 11, 27);
+    private static final String TARJETA = "4111111111111111";
 
     @Mock private ClienteRepository clienteRepository;
     @Mock private PaqueteRepository paqueteRepository;
@@ -67,6 +77,8 @@ class ReservaServiceTest {
         paquete = new PaqueteTuristico("CUS-01", "Cusco", TipoDestino.NACIONAL, HOY.plusDays(40), 4,
                 new BigDecimal("1450.00"), 10);
     }
+
+    // =========================================================================== reservar
 
     @Test
     @DisplayName("MK01 - Reserva exitosa: cobra el monto calculado, confirma la reserva y notifica")
@@ -96,5 +108,220 @@ class ReservaServiceTest {
         assertEquals(8, paquete.getCuposDisponibles());           // 10 - 2 pasajeros
     }
 
-    // TODO: implemente aquí los casos MK02, MK03, ... diseñados en la Parte C.
+    @Test
+    @DisplayName("MK02 - RN1: cliente no registrado → ReservaException")
+    void clienteNoRegistrado() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "99999999")).thenReturn(Optional.empty());
+
+        ReservaException ex = assertThrows(ReservaException.class,
+                () -> service.reservar(TipoDocumento.DNI, "99999999", "CUS-01", 2, false, TARJETA));
+
+        assertEquals("Cliente no registrado", ex.getMessage());
+        assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK03 - RN2: el paquete no existe → ReservaException")
+    void paqueteNoExiste() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("XXX-99")).thenReturn(Optional.empty());
+
+        ReservaException ex = assertThrows(ReservaException.class,
+                () -> service.reservar(TipoDocumento.DNI, "45678912", "XXX-99", 2, false, TARJETA));
+
+        assertTrue(ex.getMessage().contains("XXX-99"));
+    }
+
+    @Test
+    @DisplayName("MK04 - RN3 (límite): el paquete sale HOY → ReservaException, cupos sin cambio")
+    void paqueteSaleHoy() {
+        PaqueteTuristico saleHoy = new PaqueteTuristico("LIM-01", "Lima", TipoDestino.NACIONAL, HOY, 2,
+                new BigDecimal("300.00"), 10);
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("LIM-01")).thenReturn(Optional.of(saleHoy));
+
+        assertThrows(ReservaException.class,
+                () -> service.reservar(TipoDocumento.DNI, "45678912", "LIM-01", 2, false, TARJETA));
+
+        assertEquals(10, saleHoy.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK05 - RN4 (límite): 11 pasajeros con 10 cupos → ReservaException, no se cobra, cupos sin cambio")
+    void sinCuposSuficientes() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        // A propósito NO se programa la calculadora ni la pasarela: si el código intentara cobrar,
+        // cobrar(...) devolvería null y la prueba fallaría con NullPointerException (ver C4-a).
+
+        ReservaException ex = assertThrows(ReservaException.class,
+                () -> service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 11, false, TARJETA));
+
+        assertTrue(ex.getMessage().contains("cupos"));
+        assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK06 - RN6: la pasarela rechaza el cobro → PagoRechazadoException con el motivo, cupos sin cambio")
+    void pagoRechazado() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        when(calculadoraPrecio.calcular(any(), eq(2), any(), eq(false))).thenReturn(new BigDecimal("2813.00"));
+        when(pasarelaPago.cobrar(anyString(), any())).thenReturn(ResultadoPago.rechazado("Fondos insuficientes"));
+
+        PagoRechazadoException ex = assertThrows(PagoRechazadoException.class,
+                () -> service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 2, false, TARJETA));
+
+        assertTrue(ex.getMessage().contains("Fondos insuficientes"));
+        assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK07 - RN5, RN7: con seguro, el monto es el de la calculadora y se devuelve la reserva del repositorio")
+    void reservaConSeguro() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        when(calculadoraPrecio.calcular(eq(paquete), eq(3), eq(CategoriaCliente.FRECUENTE), eq(true)))
+                .thenReturn(new BigDecimal("4324.65"));
+        when(pasarelaPago.cobrar(eq(TARJETA), eq(new BigDecimal("4324.65"))))
+                .thenReturn(ResultadoPago.aprobado("AUT777"));
+        when(reservaRepository.guardar(any(Reserva.class))).thenAnswer(inv -> {
+            Reserva guardada = inv.getArgument(0);
+            guardada.setId(7L);
+            return guardada;
+        });
+
+        Reserva reserva = service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 3, true, TARJETA);
+
+        assertEquals(7L, reserva.getId());
+        assertTrue(reserva.isSeguroCancelacion());
+        assertEquals(3, reserva.getPasajeros());
+        assertEquals(new BigDecimal("4324.65"), reserva.getMontoTotal());
+        assertEquals("AUT777", reserva.getCodigoAutorizacion());
+        assertEquals(EstadoReserva.CONFIRMADA, reserva.getEstado());
+        assertEquals(7, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK08 - RN8: falla el envío de la confirmación → la reserva igual se devuelve confirmada")
+    void fallaNotificacionDeConfirmacion() {
+        when(clienteRepository.buscarPorDocumento(TipoDocumento.DNI, "45678912")).thenReturn(Optional.of(cliente));
+        when(paqueteRepository.buscarPorCodigo("CUS-01")).thenReturn(Optional.of(paquete));
+        when(calculadoraPrecio.calcular(any(), eq(2), any(), eq(false))).thenReturn(new BigDecimal("2813.00"));
+        when(pasarelaPago.cobrar(anyString(), any())).thenReturn(ResultadoPago.aprobado("AUT123"));
+        when(reservaRepository.guardar(any(Reserva.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new RuntimeException("Servidor de correo caído")).when(notificador).enviarConfirmacion(any());
+
+        Reserva reserva = service.reservar(TipoDocumento.DNI, "45678912", "CUS-01", 2, false, TARJETA);
+
+        assertEquals(EstadoReserva.CONFIRMADA, reserva.getEstado());
+        assertEquals("AUT123", reserva.getCodigoAutorizacion());
+        assertEquals(8, paquete.getCuposDisponibles());
+    }
+
+    // =========================================================================== cancelar
+
+    @Test
+    @DisplayName("MK09 - RN9: la reserva no existe → ReservaException")
+    void cancelarReservaInexistente() {
+        when(reservaRepository.buscarPorId(99L)).thenReturn(Optional.empty());
+
+        ReservaException ex = assertThrows(ReservaException.class, () -> service.cancelar(99L));
+
+        assertTrue(ex.getMessage().contains("99"));
+    }
+
+    @Test
+    @DisplayName("MK10 - RN9: la reserva ya está CANCELADA → ReservaException, cupos sin cambio")
+    void cancelarReservaNoConfirmada() {
+        Reserva reserva = reservaConfirmada(new BigDecimal("2813.00"));
+        reserva.cancelar();
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+
+        assertThrows(ReservaException.class, () -> service.cancelar(5L));
+
+        assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
+        assertEquals(8, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK11 - RN10, RN11, RN13: 25 % de 1234.58 = 308.645 → 308.65 (HALF_UP); se cancela y libera cupos")
+    void cancelacionConReembolsoParcial() {
+        Reserva reserva = reservaConfirmada(new BigDecimal("1234.58"));
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(reserva, HOY)).thenReturn(25);
+        when(pasarelaPago.reembolsar("AUT123", new BigDecimal("308.65")))
+                .thenReturn(ResultadoPago.aprobado("R-AUT123"));
+
+        BigDecimal reembolso = service.cancelar(5L);
+
+        assertEquals(new BigDecimal("308.65"), reembolso);
+        assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
+        assertEquals(10, paquete.getCuposDisponibles());           // 8 + 2 liberados
+    }
+
+    /**
+     * DEF-02: RN11 dice que con reembolso cero NO se recurre a la pasarela, pero ReservaService#cancelar
+     * usa {@code if (porcentaje >= 0)} y la llama siempre. Con la pasarela caída la cancelación falla.
+     * lenient(): el stub es la "pasarela no disponible", que el código correcto NO debería llegar a usar.
+     */
+    @Test
+    @Tag("defecto")
+    @DisplayName("MK12 - RN11 · DEF-02: reembolso 0 % con la pasarela caída → debería cancelar igual y devolver 0.00")
+    void cancelacionSinReembolsoNoUsaPasarela() {
+        Reserva reserva = reservaConfirmada(new BigDecimal("2813.00"));
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(reserva, HOY)).thenReturn(0);
+        lenient().when(pasarelaPago.reembolsar(any(), any()))
+                .thenThrow(new IllegalStateException("Pasarela no disponible"));
+
+        BigDecimal reembolso = service.cancelar(5L);
+
+        assertEquals(new BigDecimal("0.00"), reembolso);
+        assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
+        assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK13 - RN12: la pasarela rechaza el reembolso → PagoRechazadoException; sigue CONFIRMADA y no libera cupos")
+    void reembolsoRechazado() {
+        Reserva reserva = reservaConfirmada(new BigDecimal("2813.00"));
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(any(), any())).thenReturn(50);
+        when(pasarelaPago.reembolsar(eq("AUT123"), any())).thenReturn(ResultadoPago.rechazado("Operación vencida"));
+
+        PagoRechazadoException ex = assertThrows(PagoRechazadoException.class, () -> service.cancelar(5L));
+
+        assertTrue(ex.getMessage().contains("Operación vencida"));
+        assertEquals(EstadoReserva.CONFIRMADA, reserva.getEstado());
+        assertEquals(8, paquete.getCuposDisponibles());
+    }
+
+    @Test
+    @DisplayName("MK14 - RN13: falla la notificación de cancelación → igual se cancela y se devuelve el 100 %")
+    void fallaNotificacionDeCancelacion() {
+        Reserva reserva = reservaConfirmada(new BigDecimal("2813.00"));
+        when(reservaRepository.buscarPorId(5L)).thenReturn(Optional.of(reserva));
+        when(politicaCancelacion.porcentajeReembolso(any(), any())).thenReturn(100);
+        when(pasarelaPago.reembolsar(eq("AUT123"), eq(new BigDecimal("2813.00"))))
+                .thenReturn(ResultadoPago.aprobado("R-AUT123"));
+        doThrow(new RuntimeException("Servidor de correo caído")).when(notificador).enviarCancelacion(any(), any());
+
+        BigDecimal reembolso = service.cancelar(5L);
+
+        assertEquals(new BigDecimal("2813.00"), reembolso);
+        assertEquals(EstadoReserva.CANCELADA, reserva.getEstado());
+        assertEquals(10, paquete.getCuposDisponibles());
+    }
+
+    // =========================================================================== utilitarios
+
+    /** Reserva #5 de 2 pasajeros, confirmada con "AUT123"; el paquete queda con 8 cupos (10 - 2). */
+    private Reserva reservaConfirmada(BigDecimal monto) {
+        paquete.reservarCupos(2);
+        Reserva reserva = new Reserva(cliente, paquete, 2, false, monto, HOY.minusDays(10));
+        reserva.confirmar("AUT123");
+        reserva.setId(5L);
+        return reserva;
+    }
 }
