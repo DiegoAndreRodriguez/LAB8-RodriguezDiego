@@ -123,12 +123,4 @@ public class GeneradorComprobante {
         }
         return s;
     }
-
-    // formato antiguo de comprobante (ya no se usa, pero lo dejamos por si acaso)
-    private String formatoAntiguo(Reserva r) {
-        String s = "COMPROBANTE\n";
-        s += r.getCliente().getNombres() + "\n";
-        s += "S/ " + r.getMontoTotal() + "\n";
-        return s;
-    }
 }
