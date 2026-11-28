@@ -25,44 +25,41 @@ public class ReporteVentas {
         String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
         reporte += LINEA_SIMPLE;
 
-        // ventas nacionales
-        double totalNacional = 0;
-        int reservasNacionales = 0;
-        int pasajerosNacionales = 0;
-        for (Reserva reserva : reservas) {
-            if (esVentaDelPeriodo(reserva, mes, anio)) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
-                    totalNacional = totalNacional + reserva.getMontoTotal().doubleValue();
-                    reservasNacionales++;
-                    pasajerosNacionales = pasajerosNacionales + reserva.getPasajeros();
-                }
-            }
-        }
-        reporte += "Nacional:      " + reservasNacionales + " reservas, " + pasajerosNacionales + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional) + "\n";
-
-        // ventas internacionales
-        double totalInternacional = 0;
-        int reservasInternacionales = 0;
-        int pasajerosInternacionales = 0;
-        for (Reserva reserva : reservas) {
-            if (esVentaDelPeriodo(reserva, mes, anio)) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                    totalInternacional = totalInternacional + reserva.getMontoTotal().doubleValue();
-                    reservasInternacionales++;
-                    pasajerosInternacionales = pasajerosInternacionales + reserva.getPasajeros();
-                }
-            }
-        }
-        reporte += "Internacional: " + reservasInternacionales + " reservas, " + pasajerosInternacionales + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalInternacional) + "\n";
-        reporte += "TOTAL:         " + (reservasNacionales + reservasInternacionales) + " reservas, " + (pasajerosNacionales + pasajerosInternacionales) + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional + totalInternacional) + "\n";
-
+        ResumenVentas nacional = resumirVentas(reservas, mes, anio, TipoDestino.NACIONAL);
+        ResumenVentas internacional = resumirVentas(reservas, mes, anio, TipoDestino.INTERNACIONAL);
+        double totalVendido = nacional.total() + internacional.total();
+        reporte += lineaResumen("Nacional:      ", nacional.reservas(), nacional.pasajeros(), nacional.total());
+        reporte += lineaResumen("Internacional: ", internacional.reservas(), internacional.pasajeros(),
+                internacional.total());
+        reporte += lineaResumen("TOTAL:         ", nacional.reservas() + internacional.reservas(),
+                nacional.pasajeros() + internacional.pasajeros(), totalVendido);
         reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f",
-                calcularComision(totalNacional + totalInternacional)) + "\n";
+                calcularComision(totalVendido)) + "\n";
         reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
         return reporte;
+    }
+
+    private record ResumenVentas(int reservas, int pasajeros, double total) {
+    }
+
+    /** Un solo recorrido parametrizado por el tipo de destino (antes eran dos bucles casi idénticos). */
+    private ResumenVentas resumirVentas(List<Reserva> reservas, int mes, int anio, TipoDestino tipoDestino) {
+        double total = 0;
+        int cantidad = 0;
+        int pasajeros = 0;
+        for (Reserva reserva : reservas) {
+            if (esVentaDelPeriodo(reserva, mes, anio) && reserva.getPaquete().getTipoDestino() == tipoDestino) {
+                total = total + reserva.getMontoTotal().doubleValue();
+                cantidad++;
+                pasajeros = pasajeros + reserva.getPasajeros();
+            }
+        }
+        return new ResumenVentas(cantidad, pasajeros, total);
+    }
+
+    private static String lineaResumen(String etiqueta, int reservas, int pasajeros, double total) {
+        return etiqueta + reservas + " reservas, " + pasajeros + " pasajeros, S/ "
+                + String.format(Locale.US, "%.2f", total) + "\n";
     }
 
     /** Solo cuentan las reservas confirmadas en el mes y año del reporte. */
